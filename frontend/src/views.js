@@ -35,7 +35,7 @@ export function header(page) {
   }
 
   return `<header class="journal-rail"><div class="rail-inner">
-    <a class="brand" href="#today"><strong>мой ритм<span>.</span></strong></a>
+    <a class="brand" href="#today" aria-label="yulia"><strong>yulia</strong><span class="brand-dot" aria-hidden="true"></span></a>
     <nav aria-label="Разделы">
       <div class="nav-group"><p>Общее</p>${links(['today', 'week', 'habits'])}</div>
       <div class="nav-group"><p>Проекты</p>${links(['french', 'growth', 'creative', 'health', 'knitting', 'care', 'goals', 'vocal'])}</div>

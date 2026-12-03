@@ -27,9 +27,9 @@ h1, h2, h3, .task-copy { overflow-wrap: anywhere; }
 .journal-layout { display: grid; grid-template-columns: clamp(185px, 20.3vw, 234px) minmax(0, 1fr); align-items: start; gap: 20px; max-width: 1540px; margin: auto; padding: 22px 24px 48px; }
 .journal-rail { position: sticky; top: 22px; min-width: 0; }
 .rail-inner { display: flex; flex-direction: column; min-height: calc(100dvh - 44px); padding: 13px 13px 16px; background: var(--surface); border-radius: 17px; box-shadow: var(--shadow); }
-.brand { display: flex; align-items: center; padding: 3px 8px; width: fit-content; color: #172616; font-family: 'Marck Script', cursive; font-size: 34px; letter-spacing: -.05em; }
-.brand strong { font-weight: 400; white-space: nowrap; }
-.brand span { color: #c789ce; }
+.brand { display: inline-flex; align-items: center; gap: .13em; width: fit-content; padding: 3px 8px; color: #172016; font: 400 40px/1.1 'Chewy', cursive; letter-spacing: .065em; }
+.brand strong { font-weight: inherit; transform: rotate(-2deg); }
+.brand-dot { width: .17em; height: .17em; border-radius: 50%; background: #d896dc; transform: translateY(-.1em); }
 .journal-rail nav { margin-top: 20px; }
 .nav-group + .nav-group { margin-top: 19px; }
 .nav-group > p { padding: 0 10px 8px; color: #646a5c; text-transform: uppercase; font-size: 10px; font-weight: 700; letter-spacing: .16em; }
@@ -213,7 +213,7 @@ dialog::backdrop { background: rgb(30 45 39 / 38%); }
   .journal-layout { display: block; padding: 10px 14px 90px; }
   .journal-rail { position: static; margin-bottom: 11px; }
   .rail-inner { flex-direction: row; align-items: center; justify-content: space-between; min-height: 0; padding: 3px 10px; border-radius: 12px; }
-  .brand { font-size: 26px; }
+  .brand { font-size: 30px; }
   .rail-inner .rail-settings { width: auto; margin: 0; }
   .storage-note { display: none; }
   .journal-rail nav { position: fixed; bottom: 0; left: 0; width: 100%; z-index: 2; display: grid; grid-template-columns: 2fr 3fr; background: var(--surface); border-top: 1px solid var(--line); margin: 0; padding: 4px 5px max(5px, env(safe-area-inset-bottom)); gap: 3px; }

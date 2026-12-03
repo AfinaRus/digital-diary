@@ -1,4 +1,5 @@
 import '@fontsource-variable/manrope';
+import '@fontsource/chewy/latin-400.css';
 import '@fontsource/oranienbaum/cyrillic-400.css';
 import '@fontsource/oranienbaum/latin-400.css';
 import '@fontsource/marck-script/cyrillic-400.css';
