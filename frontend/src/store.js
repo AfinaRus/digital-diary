@@ -63,14 +63,18 @@ export function validateData(value) {
     && (item.deadline === '' || date(item.deadline)) && (item.start === '' || date(item.start))
     && (!item.start || !item.deadline || item.start <= item.deadline) && uniqueList(item.steps, step);
   const journal = item => record(item) && [item.energy, item.mood].every(value => value === null || score(value))
-    && string(item.focus) && string(item.reflection);
+    && string(item.focus) && string(item.reflection)
+    && (item.water === undefined || (Number.isInteger(item.water) && item.water >= 0 && item.water <= 8));
   const vocal = item => record(item) && Number.isInteger(item.weekday) && item.weekday >= 0 && item.weekday <= 6
     && time(item.time) && optionalTime(item.end) && (!item.end || item.end > item.time);
+
+  const reward = item => record(item) && text(item.title) && Number.isSafeInteger(item.price) && item.price > 0;
 
   if (!record(value) || value.version !== 1 || !uniqueList(value.tasks, task)
       || !uniqueList(value.ideas, idea) || !uniqueList(value.goals, goal)
       || !record(value.journal) || !Object.entries(value.journal).every(([key, item]) => date(key) && journal(item))
-      || (value.vocal !== null && !vocal(value.vocal))) {
+      || (value.vocal !== null && !vocal(value.vocal))
+      || (value.reward !== undefined && !reward(value.reward))) {
     throw new Error('В файле нет корректных данных дневника.');
   }
   return value;

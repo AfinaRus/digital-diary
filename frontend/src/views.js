@@ -6,7 +6,7 @@ export const labels = {
   training: 'Тренировки', home: 'Дом', other: 'Другое'
 };
 export const pages = {
-  today: ['Сегодня', 'today'], week: ['Неделя', 'calendar'], goals: ['Цели', 'target'],
+  today: ['Главная', 'today'], week: ['Неделя и задачи', 'calendar'], goals: ['Цели', 'target'],
   creative: ['Видео', 'film'], vocal: ['Вокал', 'mic']
 };
 export const ideaTags = ['Любой формат', 'Короткие видео', 'Влоги', 'Монтаж', 'Эксперименты'];
@@ -36,12 +36,50 @@ export function tasksFor(state, day) {
 }
 
 export function header(page) {
-  return `<header class="topbar"><div class="topbar-inner">
-    <a class="brand" href="#today"><span class="brand-icon">${icon('sparkle', 22)}</span><strong>Мой ритм<span>.</span></strong></a>
-    <nav aria-label="Разделы">${Object.entries(pages).map(([key, [title, symbol]]) =>
-      `<a href="#${key}" ${key === page ? 'aria-current="page"' : ''}>${icon(symbol, 17)}<span>${title}</span></a>`).join('')}</nav>
-    ${button('settings', '', { symbol: 'gear', style: 'icon-button settings', title: 'Настройки и данные' })}
+  function links(keys) {
+    return keys.map(key => {
+      const [title, symbol] = pages[key];
+      return `<a href="#${key}" ${key === page ? 'aria-current="page"' : ''}>
+        ${icon(symbol, 17)}<span>${title}</span></a>`;
+    }).join('');
+  }
+
+  return `<header class="journal-rail"><div class="rail-inner">
+    <a class="brand" href="#today"><strong>мой ритм<span>.</span></strong></a>
+    <nav aria-label="Разделы">
+      <div class="nav-group"><p>Общее</p>${links(['today', 'week'])}</div>
+      <div class="nav-group"><p>Проекты</p>${links(['goals', 'creative', 'vocal'])}</div>
+    </nav>
+    ${button('settings', 'Настройки и данные', { symbol: 'gear', style: 'rail-settings', title: 'Настройки и данные' })}
+    <p class="storage-note"><span></span>Записи сохранены в этом браузере</p>
   </div></header>`;
+}
+
+export function searchBar() {
+  return `<form class="journal-search" role="search" data-search>
+    <button class="search-icon" type="submit" aria-label="Поиск">${icon('search', 17)}</button>
+    <input type="search" name="query" aria-label="Найти в дневнике" autocomplete="off"
+      placeholder="Поиск: задачи, идеи, тренировки, проекты" aria-controls="journal-results">
+    <div class="search-results card" id="journal-results" aria-live="polite" hidden></div>
+  </form>`;
+}
+
+export function searchResults(state, query) {
+  const sources = [
+    ...state.tasks.map(item => ({ ...item, type: 'task', detail: `${labels[item.category]} · ${displayDate(item.date)}` })),
+    ...state.ideas.map(item => ({ ...item, type: 'idea', detail: `Видео · ${item.tag}` })),
+    ...state.goals.map(item => ({
+      ...item, type: 'goal', detail: `Цель · ${labels[item.category]}`, note: item.steps.map(step => step.title).join(' ')
+    }))
+  ];
+  const words = query.toLocaleLowerCase('ru-RU').split(/\s+/);
+  const hits = sources.filter(item => {
+    const content = `${item.title} ${item.detail} ${item.note}`.toLocaleLowerCase('ru-RU');
+    return words.every(word => content.includes(word));
+  }).slice(0, 8);
+  return hits.map(item => `<button type="button" class="search-result" data-action="search-result"
+    data-type="${item.type}" ${itemData(item.id)}><strong>${escape(item.title)}</strong><small>${escape(item.detail)}</small></button>`
+  ).join('') || '<p class="empty-inline">По этому запросу ничего не найдено.</p>';
 }
 
 function dateControl(day, unit = 'day') {
@@ -80,48 +118,78 @@ function taskGroup(tasks, day, fixed) {
 export function todayView(state, day) {
   const tasks = tasksFor(state, day);
   const finished = tasks.filter(task => task.done).length;
-  const progress = tasks.length ? finished / tasks.length : 0;
+  const percent = tasks.length ? Math.round(100 * finished / tasks.length) : 0;
+  const points = state.tasks.filter(task => task.done).length;
   const note = state.journal[day] ?? {};
+  const water = note.water ?? 0;
   const hour = new Date().getHours();
-  const greeting = hour < 6 ? 'Доброй ночи!' : hour < 12 ? 'Доброе утро!' : hour < 18 ? 'Добрый день!' : 'Добрый вечер!';
+  const greeting = hour < 6 ? 'Доброй ночи' : hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер';
   const isToday = day === dateKey();
-  return `<div class="page-heading today-heading">
-    <div><p class="kicker">${icon('sparkle', 15)} ${isToday ? 'Мой дневник' : 'План на день'}</p><h1>${isToday ? greeting : displayDate(day)}</h1></div>
-    ${dateControl(day)}
-  </div>
-  <section class="hero">
-    <div class="hero-copy"><span class="hero-label">${icon('target', 17)} Фокус дня</span>
-      <h2>${note.focus ? escape(note.focus) : 'Одно главное дело'}</h2>
-      <p>${note.focus ? 'Главное дело на эту дату' : 'Выбери, чему хочешь уделить время.'}</p>
-      ${button('focus', note.focus ? 'Изменить фокус' : 'Выбрать фокус', { symbol: 'edit', style: 'hero-button' })}
+  const weekday = formatDay(day, { weekday: 'long' });
+  const taskCount = new Intl.PluralRules('ru').select(tasks.length);
+
+  return `<div class="day-intro">
+    <div class="day-eyebrow">
+      <button type="button" class="journal-day" data-action="pick-date" aria-label="Выбрать дату">
+        <span>(${asDate(day).getDate().toString().padStart(2, '0')})</span> Мой дневник
+      </button>
+      <span>${weekday}</span>
     </div>
-    <div class="hero-art">
-      ${catTrail(progress)}
-      <div class="hero-progress"><span>${icon('paw', 16)} Котик идёт за вкусняшками</span><strong>${finished} из ${tasks.length}</strong></div>
-      <progress value="${finished}" max="${tasks.length || 1}" aria-label="Выполненные задачи"></progress>
+    <p class="script-greeting" lang="fr">bonjour, ma belle</p>
+    <h1>${isToday ? greeting : displayDate(day)}</h1>
+    <p class="day-summary">${isToday ? 'Сегодня ' : ''}${weekday}, ${displayDate(day)}. В плане ${tasks.length} ${{one:'задача',few:'задачи',many:'задач',other:'задачи'}[taskCount]}.
+      ${note.focus ? `Главное дело — ${escape(note.focus)}.` : 'Какое дело сегодня самое важное?'}</p>
+    <div class="day-pills">
+      ${button('reflection', note.reflection ? 'Итог дня · записано' : 'Итог дня', {style:'journal-pill evening', symbol:'moon', title:'Открыть итог дня'})}
+      ${button('previous', 'Прошлый день', {style:'journal-pill', symbol:'calendar'})}
+      ${!isToday ? button('go-today', 'Сегодня', {style:'journal-pill'}) + button('next', 'Следующий день', {style:'journal-pill'}) : ''}
+    </div>
+    <div class="water-pill" role="group" aria-label="Стаканы воды">
+      ${icon('drop', 13)} <span>${water}/8</span>
+      ${water ? button('water', '−', {style:'water-button', data:'data-amount="-1"', title:'Убрать стакан'}) : ''}
+      ${water < 8 ? button('water', '+', {style:'water-button', data:'data-amount="1"', title:'Добавить стакан'}) : ''}
+    </div>
+  </div>
+  <section class="card journey-card" aria-label="Путь котика">
+    <div class="journey-heading">
+      <p>${finished === 0 ? 'Котик ещё спит… отметь первую задачу' :
+        finished === tasks.length ? 'Котик добрался до клубка!' : 'Котик идёт к клубку'}</p>
+      <strong role="progressbar" aria-label="Выполненные задачи" aria-valuenow="${finished}"
+        aria-valuemax="${tasks.length || 1}">${finished}/${tasks.length} · ${percent}%</strong>
+    </div>
+    ${catTrail(percent)}
+    <div class="journey-footer">
+      <span class="points-pill"><span aria-hidden="true">✦</span> <strong>${points}</strong> баллов <span class="daily-points">· сегодня +${tasksFor(state, dateKey()).filter(task => task.done).length}</span></span>
+      ${state.reward ? button('reward', `${state.reward.title} · ${points}/${state.reward.price}`, {style:'reward-pill'}) : ''}
+      ${button('reward', state.reward ? 'Изменить награду →' : 'Назначить награду →', {style:'reward-link'})}
     </div>
   </section>
-  <div class="dashboard">
+  <details class="card start-card" ${note.energy && note.mood ? '' : 'open'}>
+    <summary class="start-heading"><h2>Старт дня</h2><span>${note.energy && note.mood ? 'Изменить отметки' : 'Ответь, и карточка свернётся'}</span></summary>
+    <div class="start-scores">
+      ${scoreRow('energy', 'Энергия', 'без сил → полна сил', note.energy)}
+      ${scoreRow('mood', 'Настроение', 'грустно → отлично', note.mood)}
+    </div>
+  </details>
+  <div class="day-cards">
     <section class="card plan-card">
       <div class="card-heading"><div><h2>План на день</h2><p>${finished} из ${tasks.length} задач выполнено</p></div>
       ${button('new-task', 'Новая задача', { symbol: 'plus', style: 'primary', data: dayData(day) })}</div>
+      <div class="focus-row"><div><h3>Фокус дня</h3><p>${note.focus ? escape(note.focus) : 'Одно главное дело'}</p></div>
+        ${button('focus', note.focus ? 'Изменить фокус' : 'Выбрать фокус', {symbol:'edit', style:'outline'})}</div>
       ${taskGroup(tasks, day, true)}${taskGroup(tasks, day, false)}
     </section>
-    <aside class="sidebar">
-      <section class="card state-card"><div class="card-heading"><div><h2>Как ты?</h2><p>Отметь своё состояние.</p></div><span class="tile-icon lilac">${icon('smile', 23)}</span></div>
-      ${scoreRow('energy', 'Энергия', 'bolt', note.energy)}${scoreRow('mood', 'Настроение', 'smile', note.mood)}</section>
-      <section class="card reflection-card"><div class="card-heading"><div><h2>Итог дня</h2><p>Что получилось сегодня?</p></div><span class="tile-icon sage">${icon('note', 22)}</span></div>
+    <section class="card reflection-card"><div class="card-heading"><div><h2>Итог дня</h2><p>Что получилось сегодня?</p></div></div>
       ${note.reflection ? `<p class="note-preview">${escape(note.reflection)}</p>` : ''}
       ${button('reflection', note.reflection ? 'Изменить запись' : 'Добавить запись', { symbol: note.reflection ? 'edit' : 'plus', style: 'outline' })}</section>
-    </aside>
   </div>`;
 }
 
-function scoreRow(field, name, symbol, selected) {
-  return `<div class="score-row"><h3>${icon(symbol, 15)} ${name}</h3><div class="scores" role="group" aria-label="${name}">
+function scoreRow(field, name, scale, selected) {
+  return `<div class="score-row"><h3>${name}</h3><div class="scores" role="group" aria-label="${name}">
     ${Array.from({ length: 5 }, (_, i) => button('score', i + 1, {
       data: `data-field="${field}" data-score="${i + 1}" aria-pressed="${selected === i + 1}"`, title: `${name}: ${i + 1} из 5`
-    })).join('')}</div></div>`;
+    })).join('')}</div><p>${scale}</p></div>`;
 }
 
 function pageHeading(title, description, actions = '') {

@@ -1,11 +1,17 @@
 import '@fontsource-variable/manrope';
+import '@fontsource/oranienbaum/cyrillic-400.css';
+import '@fontsource/oranienbaum/latin-400.css';
+import '@fontsource/marck-script/cyrillic-400.css';
+import '@fontsource/marck-script/latin-400.css';
+import '@fontsource/cormorant-garamond/cyrillic-400-italic.css';
+import '@fontsource/cormorant-garamond/latin-400-italic.css';
 import './style.css';
 import { dateKey, displayDate, shiftDay } from './dates.js';
 import { diaryStore, newId, validateData } from './store.js';
 import { importCalendar } from './calendar.js';
 import {
   button, creativeView, escape, goalView, header, ideaTags, labels, pages,
-  randomIdea, tasksFor, todayView, vocalView, weekdayOptions, weekView
+  randomIdea, searchBar, searchResults, tasksFor, todayView, vocalView, weekdayOptions, weekView
 } from './views.js';
 
 const app = document.querySelector('#app');
@@ -38,11 +44,15 @@ function render() {
     creative: () => creativeView(state, activeFilter, generatedIdea),
     vocal: () => vocalView(state)
   };
-  app.innerHTML = `${header(page)}<main class="shell">${views[page]()}</main>`;
+  app.innerHTML = `<div class="journal-layout">${header(page)}<main class="shell">${searchBar()}${views[page]()}</main></div>`;
   if (focus?.dataset.action) {
     const next = [...app.querySelectorAll('[data-action]')].find(element =>
       Object.entries(focus.dataset).every(([key, value]) => element.dataset[key] === value));
-    next?.focus({ preventScroll: true });
+    if (next?.closest('details:not([open])')) {
+      next.closest('details').querySelector('summary').focus({ preventScroll: true });
+    } else {
+      next?.focus({ preventScroll: true });
+    }
   }
 }
 
@@ -293,6 +303,45 @@ function matchingStep(target) {
   return { goal, step: goal?.steps.find(item => item.id === target.dataset.step) };
 }
 
+function rewardEditor() {
+  editor('Моя награда', '<p class="dialog-description">Каждая выполненная задача приносит один балл.</p>' +
+    formField('Награда', 'title', state.reward?.title, { required: true, max: 100 }) +
+    formField('Сколько баллов нужно', 'price', state.reward?.price ?? 10, { type: 'number', required: true }),
+    async values => {
+      const title = requiredText(values, 'title', 'Введи название награды.');
+      const price = Number(values.get('price'));
+      if (!Number.isSafeInteger(price) || price < 1) throw new Error('Введи целое число баллов от 1.');
+      await change(next => { next.reward = { title, price }; });
+    }, { extra: state.reward ? button('clear-reward', 'Удалить награду', { style: 'danger' }) : '' });
+}
+
+function updateSearch(form) {
+  const query = form.elements.query.value.trim();
+  const results = form.querySelector('#journal-results');
+  results.hidden = query === '';
+  results.innerHTML = query ? searchResults(state, query) : '';
+  return results;
+}
+
+app.addEventListener('input', event => {
+  const form = event.target.closest('[data-search]');
+  if (form && state) updateSearch(form);
+});
+
+app.addEventListener('submit', event => {
+  if (!event.target.matches('[data-search]')) return;
+  event.preventDefault();
+  updateSearch(event.target).querySelector('button')?.focus();
+});
+
+app.addEventListener('keydown', event => {
+  const form = event.target.closest('[data-search]');
+  if (form && event.key === 'Escape') {
+    form.querySelector('#journal-results').hidden = true;
+    form.elements.query.focus();
+  }
+});
+
 const actions = {
   close: () => { if (!submitting) dialog.close(); },
   previous: () => { selectedDay = shiftDay(selectedDay, currentPage() === 'week' ? -7 : -1); render(); },
@@ -300,6 +349,42 @@ const actions = {
   'pick-date': () => editor('Перейти к дате', formField('Дата', 'date', selectedDay, { type: 'date', required: true }),
     values => { selectedDay = formText(values, 'date'); render(); }, { submitText: 'Открыть' }),
   'open-day': target => openDay(target.dataset.day),
+  'go-today': () => openDay(dateKey()),
+  'search-result': target => {
+    const { type, id } = target.dataset;
+    if (type === 'task') {
+      const task = state.tasks.find(item => item.id === id);
+      if (task) {
+        openDay(task.date);
+        taskEditor({ existing: task });
+      }
+    } else if (type === 'idea') {
+      activeFilter = ideaTags[0];
+      location.hash = 'creative';
+      ideaEditor(state.ideas.find(item => item.id === id));
+    } else {
+      location.hash = 'goals';
+      goalEditor(state.goals.find(item => item.id === id));
+    }
+  },
+  water: target => {
+    const day = selectedDay;
+    const amount = Number(target.dataset.amount);
+    return apply(next => {
+      const note = { ...blankJournal(), ...next.journal[day] };
+      note.water = Math.max(0, Math.min(8, (note.water ?? 0) + amount));
+      next.journal[day] = note;
+    });
+  },
+  reward: rewardEditor,
+  'clear-reward': async () => {
+    try {
+      await change(next => { delete next.reward; });
+      dialog.close();
+    } catch {
+      say('Не удалось удалить награду.');
+    }
+  },
   focus: () => journalEditor('focus'),
   reflection: () => journalEditor('reflection'),
   score: target => {
@@ -382,6 +467,8 @@ const actions = {
 };
 
 document.addEventListener('click', event => {
+  const search = app.querySelector('[data-search]');
+  if (search && !search.contains(event.target)) search.querySelector('#journal-results').hidden = true;
   const target = event.target.closest('[data-action]');
   if (!target || !state || submitting) return;
   actions[target.dataset.action]?.(target);
