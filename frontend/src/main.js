@@ -6,12 +6,18 @@ import '@fontsource/marck-script/latin-400.css';
 import '@fontsource/cormorant-garamond/cyrillic-400-italic.css';
 import '@fontsource/cormorant-garamond/latin-400-italic.css';
 import './style.css';
-import { dateKey, displayDate, shiftDay } from './dates.js';
+import './journal.css';
+import { dateKey, displayDate, formatDay, monthKey, shiftDay, shiftMonth } from './dates.js';
+import { clockText, projectSections, projectsFor, stopwatchSeconds, wordsFor } from './journal-data.js';
+import { habitsView, projectView, wordPage } from './journal-views.js';
+import { booksView, growthExtras, healthView, mealLabels, symptoms } from './collections.js';
+import { journalControls } from './journal-controls.js';
+import { practiceShell, warmupQuestions, wordQuestions } from './practice.js';
 import { diaryStore, newId, validateData } from './store.js';
 import { importCalendar } from './calendar.js';
 import {
   button, creativeView, escape, goalView, header, ideaTags, labels, pages,
-  randomIdea, searchBar, searchResults, tasksFor, todayView, vocalView, weekdayOptions, weekView
+  randomIdea, searchBar, searchResults, taskRows, tasksFor, todayView, vocalView, weekdayOptions, weekView
 } from './views.js';
 
 const app = document.querySelector('#app');
@@ -24,6 +30,13 @@ let generatedIdea;
 let pendingSave = Promise.resolve();
 let announcement;
 let submitting = false;
+let practice;
+let currentView;
+const view = {
+  month: monthKey(selectedDay), timeline: false, shop: false, focusRange: 'day',
+  wordTab: 'words', wordInner: 'dictionary', growthTab: 'english', projectTab: null, contentTab: 'ideas', contentRange: 'month', contentPlatform:'all',
+  bookTab:'want', healthTab:'training', healthInner:'training', speechPrompt:0, speechEnd:0
+};
 
 const currentPage = () => Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 const blankJournal = () => ({ focus: '', reflection: '', mood: null, energy: null });
@@ -37,14 +50,37 @@ function say(message) {
 function render() {
   const page = currentPage();
   const focus = document.activeElement;
+  if (currentView && currentView !== page) view.projectTab = null;
+  currentView = page;
+  const project = key => {
+    const tab=view.projectTab ?? projectSections[key].lists[0][1];
+    return projectView(state,key,tab,key==='grow' ? growthExtras(state,tab,view) : '');
+  };
+  const growth = () => `<div class="growth-tabs">${[['english','Английский'],['grow','Саморазвитие'],['books','Книги']].map(([key,title]) =>
+    button('growth-tab',title,{style:view.growthTab===key ? 'primary' : 'outline',data:`data-tab="${key}"`})).join('')}</div>
+    ${view.growthTab === 'english' ? wordPage(state,'en',view) : view.growthTab==='books' ? booksView(state,view.bookTab) : project('grow')}`;
   const views = {
-    today: () => todayView(state, selectedDay),
+    today: () => todayView(state, selectedDay, view),
     week: () => weekView(state, selectedDay),
+    habits: () => habitsView(state, selectedDay, view.month),
+    french: () => wordPage(state, 'fr', view),
+    growth,
     goals: () => goalView(state),
-    creative: () => creativeView(state, activeFilter, generatedIdea),
+    creative: () => creativeView(state, activeFilter, generatedIdea, view, selectedDay),
+    health: () => healthView(state,selectedDay,view,day=>tasksFor(state,day),taskRows),
+    knitting: () => project('knitting'),
+    care: () => project('care'),
     vocal: () => vocalView(state)
   };
-  app.innerHTML = `<div class="journal-layout">${header(page)}<main class="shell">${searchBar()}${views[page]()}</main></div>`;
+  if (practice) {
+    app.innerHTML = practiceShell(state, practice);
+    return;
+  }
+  const shortDate = formatDay(selectedDay, {weekday:'long',day:'numeric',month:'long'});
+  app.innerHTML = `<div class="journal-layout">${header(page)}<main class="shell">
+    <div class="journal-top">${searchBar()}${button('pick-date',shortDate,{style:'top-date',title:'Дата дневника'})}
+    ${button('quick-add','',{symbol:'plus',style:'primary icon-button top-add',title:'Быстро добавить'})}</div>
+    ${views[page]()}</main></div>`;
   if (focus?.dataset.action) {
     const next = [...app.querySelectorAll('[data-action]')].find(element =>
       Object.entries(focus.dataset).every(([key, value]) => element.dataset[key] === value));
@@ -141,24 +177,30 @@ function removeConfirm(title, message, remove) {
   });
 }
 
-function taskEditor({ existing, day = selectedDay, kind = 'flex', category = 'study' }) {
+function taskEditor({ existing, day = selectedDay, kind = 'flex', category = 'study', title = '', channel = '' }) {
   if (existing?.externalId?.startsWith('vocal|')) return vocalEditor();
   const start = existing?.time ?? '';
   const end = existing?.end ?? '';
   const type = existing?.kind ?? kind;
   editor(existing ? 'Редактировать задачу' : kind === 'fixed' ? 'Новое событие' : 'Новая задача',
-    formField('Название', 'title', existing?.title, { required: true, max: 180 }) +
+    formField('Название', 'title', existing?.title ?? title, { required: true, max: 180 }) +
     `<div class="form-grid">${formField('Дата', 'date', existing?.date ?? day, { type: 'date', required: true })}
     ${optionsField('Раздел', 'category', Object.entries(labels), existing?.category ?? category)}</div>` +
     optionsField('Тип планирования', 'kind', [['flex', 'Гибкая задача'], ['fixed', 'По расписанию']], type) +
     `<div class="form-grid" data-time-fields>${formField('Начало', 'time', start, { type: 'time' })}${formField('Окончание', 'end', end, { type: 'time' })}</div>` +
+    `<div data-training-fields>${formField('Длительность, мин','duration',existing?.duration,{type:'number'})}</div>` +
+    `<div data-content-fields>${optionsField('Площадка','platform',[['','Творческая задача'],['YouTube','YouTube'],['Instagram','Instagram'],['Telegram','Telegram'],['TikTok','TikTok']],existing?.platform ?? channel)}</div>` +
     textArea('Заметка', 'note', existing?.note), async values => {
       const kind = formText(values, 'kind');
       const time = kind === 'fixed' ? formText(values, 'time') : '';
       const end = kind === 'fixed' ? formText(values, 'end') : '';
       if (end && (!time || end <= time)) throw new Error('Время окончания должно быть позже начала.');
+      const category=formText(values,'category');
+      const duration=category==='training' ? Number(values.get('duration') || 0) : 0;
+      if (!Number.isSafeInteger(duration)||duration<0||duration>1440) throw new Error('Укажи длительность от 0 до 1440 минут.');
+      const platform=category==='creative' ? formText(values,'platform') : '';
       const saved = {
-        ...existing, id: existing?.id ?? newId(), done: existing?.done ?? false,
+        ...existing, id: existing?.id ?? newId(), done: existing?.done ?? false, duration, platform,
         title: requiredText(values, 'title', 'Введи название задачи.'), date: formText(values, 'date'),
         category: formText(values, 'category'), kind, time, end, note: formText(values, 'note')
       };
@@ -166,8 +208,13 @@ function taskEditor({ existing, day = selectedDay, kind = 'flex', category = 'st
       say('Задача сохранена');
     }, {
       bind(form) {
-        const sync = () => { form.querySelector('[data-time-fields]').hidden = form.elements.kind.value !== 'fixed'; };
+        const sync = () => {
+          form.querySelector('[data-time-fields]').hidden = form.elements.kind.value !== 'fixed';
+          form.querySelector('[data-training-fields]').hidden = form.elements.category.value !== 'training';
+          form.querySelector('[data-content-fields]').hidden = form.elements.category.value !== 'creative';
+        };
         form.elements.kind.addEventListener('change', sync);
+        form.elements.category.addEventListener('change', sync);
         sync();
       },
       extra: existing ? button('delete-task', 'Удалить', { style: 'danger', data: `data-id="${escape(existing.id)}"` }) +
@@ -268,7 +315,12 @@ function downloadBackup() {
 function importBackup() {
   editor('Восстановить дневник', '<p class="dialog-description">Данные из файла заменят записи в этом браузере.</p><label class="field"><span>Файл резервной копии</span><input type="file" name="file" accept=".json,application/json" required></label>', async values => {
     const restored = validateData(JSON.parse(await values.get('file').text()));
-    await change(next => Object.assign(next, restored));
+    await change(next => {
+      for (const key of Object.keys(next)) delete next[key];
+      for (const [key,value] of Object.entries(restored)) {
+        if (key !== '__proto__') next[key]=value;
+      }
+    });
     say('Дневник восстановлен');
   }, { submitText: 'Заменить записи' });
 }
@@ -293,7 +345,7 @@ function calendarEditor() {
 }
 
 function openDay(day) {
-  selectedDay = day;
+  selectDay(day);
   if (currentPage() === 'today') render();
   else location.hash = 'today';
 }
@@ -303,17 +355,99 @@ function matchingStep(target) {
   return { goal, step: goal?.steps.find(item => item.id === target.dataset.step) };
 }
 
-function rewardEditor() {
-  editor('Моя награда', '<p class="dialog-description">Каждая выполненная задача приносит один балл.</p>' +
-    formField('Награда', 'title', state.reward?.title, { required: true, max: 100 }) +
-    formField('Сколько баллов нужно', 'price', state.reward?.price ?? 10, { type: 'number', required: true }),
-    async values => {
-      const title = requiredText(values, 'title', 'Введи название награды.');
-      const price = Number(values.get('price'));
-      if (!Number.isSafeInteger(price) || price < 1) throw new Error('Введи целое число баллов от 1.');
-      await change(next => { next.reward = { title, price }; });
-    }, { extra: state.reward ? button('clear-reward', 'Удалить награду', { style: 'danger' }) : '' });
+function selectDay(day) {
+  selectedDay = day;
+  view.month = monthKey(day);
 }
+
+function saveFocus(focus) {
+  const day = selectedDay;
+  return apply(next=>{
+    next.journal[day]={...blankJournal(),...next.journal[day],focus};
+  });
+}
+
+function quickAdd() {
+  const fields = [
+    ['new-task','Задача','today',`data-day="${selectedDay}"`],
+    ['new-task','Событие','calendar',`data-day="${selectedDay}" data-kind="fixed"`],
+    ['new-idea','Идея','film',''],['habit-edit','Привычка','list',''],
+    ['new-goal','Цель','target',''],['reward-edit','Награда','bag','']
+  ];
+  editor('Быстро добавить',`<div class="settings-grid">${fields.map(([id,title,symbol,data])=>button(id,title,{symbol,data,style:'outline'})).join('')}</div>`);
+}
+
+function speakWord(word, lang) {
+  if (!globalThis.speechSynthesis) return say('Озвучка недоступна в этом браузере.');
+  const utterance = new SpeechSynthesisUtterance(word);
+  utterance.lang=lang==='fr' ? 'fr-FR' : 'en-US';
+  speechSynthesis.cancel();
+  utterance.onerror=event=>{ if (event.error!=='interrupted' && event.error!=='canceled') say('Голос для этого языка недоступен.'); };
+  speechSynthesis.speak(utterance);
+}
+
+function beginPractice(kind,mode,lang,questions) {
+  if (!questions.length) return say('Добавь слова в словарь или повтори уже изученные.');
+  practice={kind,mode,lang,questions,stage:'active',index:0,correct:0,errors:0,started:Date.now(),feedback:'',revealed:false};
+  render();
+  window.scrollTo(0,0);
+}
+
+async function finishPractice() {
+  if (practice.stage!=='active') return;
+  practice.stage='done';
+  practice.tenths=Math.max(1,Math.round((Date.now()-practice.started)/100));
+  if (practice.kind==='warmup') {
+    const run={day:dateKey(),tenths:practice.tenths,errors:practice.errors};
+    try {
+      await change(next=>{
+        next.warmups=[...(next.warmups ?? []),run].slice(-366);
+        next.warmupOpened=run.day;
+      });
+    } catch {
+      say('Результат не сохранился.');
+    }
+  }
+  render();
+}
+
+function nextQuestion(correct) {
+  if (correct) practice.correct++;
+  else practice.errors++;
+  if (practice.kind==='warmup' && !correct) {
+    practice.feedback='Попробуй ещё раз';
+    render();
+    return;
+  }
+  if (practice.index+1 >= practice.questions.length || (practice.mode==='game' && practice.errors>=3)) {
+    finishPractice();
+    return;
+  }
+  practice.index++;
+  practice.revealed=false;
+  render();
+}
+
+function closePractice() {
+  if (!practice || practice.kind==='warmup') {
+    practice=undefined;
+    return apply(next=>{next.warmupOpened=dateKey();});
+  }
+  practice=undefined;
+  render();
+}
+
+function practiceAnswer(index) {
+  if (practice?.stage!=='active' || practice.mode==='cards') return;
+  const question=practice.questions[practice.index];
+  const answer=question.options[index];
+  if (answer !== undefined) nextQuestion(answer===question.answer);
+}
+
+const extraActions=journalControls({
+  get:()=>state,day:()=>selectedDay,change,apply,editor,formField,textArea,optionsField,formText,
+  requiredText,removeConfirm,say,dialog,newId,bookTab:tab=>{view.bookTab=tab;render();}
+});
 
 function updateSearch(form) {
   const query = form.elements.query.value.trim();
@@ -326,12 +460,45 @@ function updateSearch(form) {
 app.addEventListener('input', event => {
   const form = event.target.closest('[data-search]');
   if (form && state) updateSearch(form);
+  if (event.target.matches('[data-project-search]')) {
+    const query=event.target.value.trim().toLocaleLowerCase('ru-RU');
+    event.target.closest('.project-panel').querySelectorAll('.project-entry').forEach(item=>{
+      item.hidden=!item.textContent.toLocaleLowerCase('ru-RU').includes(query);
+    });
+  }
 });
 
 app.addEventListener('submit', event => {
-  if (!event.target.matches('[data-search]')) return;
-  event.preventDefault();
-  updateSearch(event.target).querySelector('button')?.focus();
+  if (event.target.matches('[data-start-focus]')) {
+    event.preventDefault();
+    saveFocus(event.target.elements.focus.value.trim());
+  } else if (event.target.matches('[data-meal-form]')) {
+    event.preventDefault();
+    const day=selectedDay;
+    const values=new FormData(event.target);
+    return apply(next=>{
+      next.journal[day]={...blankJournal(),...next.journal[day],
+        meals:Object.fromEntries(Object.keys(mealLabels).map(meal=>[meal,formText(values,meal)]))};
+    },'Меню сохранено');
+  } else if (event.target.matches('[data-gauge-form]')) {
+    event.preventDefault();
+    const values=new FormData(event.target);
+    const count=Math.round(Number(values.get('stitches')) * Number(values.get('target')) / Number(values.get('sample')));
+    event.target.querySelector('output').textContent=`Примерно ${count} петель`;
+  } else if (event.target.matches('[data-speech-form]')) {
+    event.preventDefault();
+    const values=new FormData(event.target);
+    const note=formText(values,'answer');
+    if (!note) return;
+    const title=formText(values,'topic') || event.target.elements.topic.placeholder;
+    return apply(next=>{
+      next.projectEntries=[...projectsFor(next),{id:newId(),title,note,link:'',page:'grow',tab:'speech',done:true,count:0}];
+      if (!(next.speechDays ?? []).includes(dateKey())) next.speechDays=[...(next.speechDays ?? []),dateKey()];
+    },'Ответ сохранён');
+  } else if (event.target.matches('[data-search]')) {
+    event.preventDefault();
+    updateSearch(event.target).querySelector('button')?.focus();
+  }
 });
 
 app.addEventListener('keydown', event => {
@@ -343,13 +510,119 @@ app.addEventListener('keydown', event => {
 });
 
 const actions = {
+  ...extraActions,
+  'quick-add':quickAdd,
+  'jump-calendar':()=>app.querySelector('.month-card')?.scrollIntoView({block:'start'}),
+  'warmup-start':()=>beginPractice('warmup','practice',null,warmupQuestions(state)),
+  'warmup-skip':closePractice,
+  'practice-close':closePractice,
+  'practice-answer':target=>practiceAnswer(Number(target.dataset.index)),
+  'practice-reveal':()=>{practice.revealed=true; render();},
+  'practice-card':async target=>{
+    const {lang,index,questions}=practice;
+    const known=target.dataset.known==='true';
+    const id=questions[index].item.id;
+    try {
+      await change(next=>{next.words={...next.words,[lang]:wordsFor(next,lang).map(item=>item.id===id ? {...item,known} : item)};});
+      nextQuestion(known);
+    } catch {
+      say('Не удалось сохранить отметку.');
+    }
+  },
+  'practice-speak':()=>{
+    const question=practice?.questions[practice.index];
+    if (question?.item) speakWord(question.item.word,practice.lang ?? question.lang);
+  },
+  'word-quiz':target=>{
+    const {lang,mode}=target.dataset;
+    const questions=wordQuestions(state,lang,mode);
+    if ((mode==='game'||mode==='truth') && wordsFor(state,lang).length < 2) return say('Для игры нужно хотя бы два слова.');
+    beginPractice('word',mode,lang,questions);
+  },
+  'word-speak':target=>{
+    const {lang,id}=target.dataset;
+    const item=wordsFor(state,lang).find(word=>word.id===id);
+    if (item) speakWord(item.word,lang);
+  },
+  'word-tab':target=>{view.wordTab=target.dataset.tab; render();},
+  'word-inner':target=>{view.wordInner=target.dataset.tab; render();},
+  'growth-tab':target=>{view.growthTab=target.dataset.tab;view.projectTab=null;render();},
+  'project-tab':target=>{view.projectTab=target.dataset.tab;render();},
+  'book-tab':target=>{view.bookTab=target.dataset.tab;render();},
+  'health-tab':target=>{
+    view.healthTab=target.dataset.tab;
+    view.healthInner={training:'training',food:'menu',cycle:'cycle-day'}[view.healthTab];
+    render();
+  },
+  'health-inner':target=>{view.healthInner=target.dataset.tab;render();},
+  'local-day':target=>{
+    selectDay(target.dataset.day);
+    if (target.dataset.cycle) view.healthInner='cycle-day';
+    render();
+  },
+  'cycle-start':()=>{
+    const day=selectedDay;
+    return apply(next=>{
+      const note={...blankJournal(),...next.journal[day]};
+      note.cycleStart=!note.cycleStart;
+      next.journal[day]=note;
+    });
+  },
+  'cycle-symptom':target=>{
+    const day=selectedDay;
+    const name=symptoms[Number(target.dataset.index)];
+    return apply(next=>{
+      const note={...blankJournal(),...next.journal[day]};
+      const values=note.symptoms ?? [];
+      note.symptoms=values.includes(name) ? values.filter(value=>value!==name) : [...values,name];
+      next.journal[day]=note;
+    });
+  },
+  'speech-other':()=>{view.speechPrompt++;render();},
+  'speech-timer':()=>{view.speechEnd=view.speechEnd ? 0 : Date.now()+120000;render();},
+  'speech-done':()=>apply(next=>{
+    const day=dateKey();
+    const days=next.speechDays ?? [];
+    next.speechDays=days.includes(day) ? days.filter(value=>value!==day) : [...days,day];
+  }),
+  'speech-save-word':target=>apply(next=>{
+    const {word,meaning}=target.dataset;
+    const items=projectsFor(next);
+    if (!items.some(item=>item.page==='grow'&&item.tab==='speech'&&item.title===word)) {
+      next.projectEntries=[...items,{id:newId(),title:word,note:meaning,link:'',page:'grow',tab:'speech',done:false,count:0}];
+    }
+  },'Слово сохранено'),
+  'math-start':()=>beginPractice('word','practice',null,warmupQuestions(state).filter(item=>!item.item)),
+  'content-platform':target=>{view.contentPlatform=target.dataset.platform;render();},
+  'content-tab':target=>{view.contentTab=target.dataset.tab;render();},
+  'content-range':target=>{view.contentRange=target.dataset.range;render();},
+  'month-offset':target=>{view.month=shiftMonth(view.month,Number(target.dataset.offset));render();},
+  'day-mode':target=>{view.timeline=target.dataset.mode==='time';render();},
+  'focus-range':target=>{view.focusRange=target.dataset.range;render();},
+  'choose-focus':target=>{
+    const task=tasksFor(state,selectedDay).find(item=>item.id===target.dataset.id);
+    if (task) saveFocus(task.title);
+  },
+  shop:()=>{
+    view.shop=!view.shop;
+    render();
+    if (view.shop) document.querySelector('#rewards-shop').scrollIntoView({block:'nearest'});
+  },
   close: () => { if (!submitting) dialog.close(); },
-  previous: () => { selectedDay = shiftDay(selectedDay, currentPage() === 'week' ? -7 : -1); render(); },
-  next: () => { selectedDay = shiftDay(selectedDay, currentPage() === 'week' ? 7 : 1); render(); },
+  previous: () => { selectDay(shiftDay(selectedDay, ['week','creative'].includes(currentPage()) ? -7 : -1)); render(); },
+  next: () => { selectDay(shiftDay(selectedDay, ['week','creative'].includes(currentPage()) ? 7 : 1)); render(); },
   'pick-date': () => editor('Перейти к дате', formField('Дата', 'date', selectedDay, { type: 'date', required: true }),
-    values => { selectedDay = formText(values, 'date'); render(); }, { submitText: 'Открыть' }),
+    values => { selectDay(formText(values, 'date')); render(); }, { submitText: 'Открыть' }),
   'open-day': target => openDay(target.dataset.day),
   'go-today': () => openDay(dateKey()),
+  'rest-day':()=>{
+    const day=selectedDay;
+    return apply(next=>{
+      const note={...blankJournal(),...next.journal[day]};
+      note.rest=!note.rest;
+      next.journal[day]=note;
+    });
+  },
   'search-result': target => {
     const { type, id } = target.dataset;
     if (type === 'task') {
@@ -358,7 +631,16 @@ const actions = {
         openDay(task.date);
         taskEditor({ existing: task });
       }
+    } else if (type === 'word') {
+      const language=['fr','en'].find(lang=>wordsFor(state,lang).some(item=>item.id===id));
+      if (!language) return;
+      view.wordTab='words';
+      view.wordInner='dictionary';
+      view.growthTab='english';
+      location.hash=language==='fr' ? 'french' : 'growth';
+      extraActions['word-edit']({dataset:{id,lang:language}});
     } else if (type === 'idea') {
+      view.contentTab='ideas';
       activeFilter = ideaTags[0];
       location.hash = 'creative';
       ideaEditor(state.ideas.find(item => item.id === id));
@@ -375,15 +657,6 @@ const actions = {
       note.water = Math.max(0, Math.min(8, (note.water ?? 0) + amount));
       next.journal[day] = note;
     });
-  },
-  reward: rewardEditor,
-  'clear-reward': async () => {
-    try {
-      await change(next => { delete next.reward; });
-      dialog.close();
-    } catch {
-      say('Не удалось удалить награду.');
-    }
   },
   focus: () => journalEditor('focus'),
   reflection: () => journalEditor('reflection'),
@@ -447,7 +720,10 @@ const actions = {
       if (task) task.done = step.done;
     });
   },
-  'new-idea': () => ideaEditor(),
+  'new-idea': () => {
+    view.contentTab='ideas';
+    ideaEditor();
+  },
   'edit-idea': target => ideaEditor(state.ideas.find(item => item.id === target.dataset.id)),
   'delete-idea': target => removeConfirm('Удалить идею?', 'Идея исчезнет из банка.',
     () => change(next => { next.ideas = next.ideas.filter(item => item.id !== target.dataset.id); })),
@@ -461,10 +737,59 @@ const actions = {
   settings: () => editor('Данные дневника', '<p class="dialog-description">Дневник хранит записи в этом браузере. Чтобы перенести их на другое устройство, скачай копию и открой её там.</p><div class="settings-grid">' +
     button('backup', 'Скачать копию', { symbol: 'note', style: 'outline' }) +
     button('restore', 'Восстановить копию', { symbol: 'inbox', style: 'outline' }) +
-    button('import-calendar', 'Импорт календаря', { symbol: 'calendar', style: 'outline' }) + '</div>'),
+    button('import-calendar', 'Импорт календаря', { symbol: 'calendar', style: 'outline' }) +
+    button('open-warmup', 'Разминка', {symbol:'idea',style:'outline'}) + '</div>'),
+  'open-warmup':()=>{dialog.close();practice={stage:'intro'};render();window.scrollTo(0,0);},
   backup: downloadBackup,
   restore: importBackup
 };
+
+app.addEventListener('change', event=>{
+  if (event.target.matches('[data-meal-recipe]')) {
+    const {mealRecipe}=event.target.dataset;
+    if (event.target.value) event.target.closest('form').elements[mealRecipe].value=event.target.value;
+  }
+  if (event.target.matches('[data-book-goal]') && event.target.reportValidity()) {
+    const goal=Number(event.target.value);
+    if (Number.isSafeInteger(goal) && goal>=1 && goal<=500) apply(next=>{next.bookGoal=goal;});
+  }
+  if (event.target.matches('[data-focus-category]')) {
+    const category=event.target.value;
+    apply(next=>{next.focusCategory=category;});
+  }
+});
+
+window.addEventListener('keydown', event=>{
+  if (practice?.stage!=='active' || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (['1','2','3','4'].includes(event.key)) practiceAnswer(Number(event.key)-1);
+  if (practice.mode==='truth' && ['ArrowLeft','ArrowRight'].includes(event.key)) {
+    event.preventDefault();
+    practiceAnswer(event.key==='ArrowLeft' ? 0 : 1);
+  }
+  if (event.key==='Escape') closePractice();
+});
+
+function tick() {
+  const timer=app.querySelector('[data-stopwatch]');
+  if (timer) timer.textContent=clockText(stopwatchSeconds(state.focusClock));
+  const speech=app.querySelector('[data-speech-clock]');
+  if (speech && view.speechEnd) {
+    const seconds=Math.max(0,Math.ceil((view.speechEnd-Date.now())/1000));
+    speech.textContent=clockText(seconds);
+    if (!seconds) {
+      view.speechEnd=0;
+      speech.hidden=true;
+      app.querySelector('[data-action="speech-timer"]').textContent='Таймер 2 мин';
+      say('Две минуты закончились');
+    }
+  }
+  if (practice?.stage==='active' && practice.mode==='truth') {
+    const remaining=Math.max(0,60-Math.floor((Date.now()-practice.started)/1000));
+    const time=app.querySelector('[data-practice-time]');
+    if (time) time.textContent=`${remaining} с`;
+    if (!remaining) finishPractice();
+  }
+}
 
 document.addEventListener('click', event => {
   const search = app.querySelector('[data-search]');
@@ -483,7 +808,9 @@ window.addEventListener('hashchange', () => {
 async function start() {
   try {
     state = await diaryStore.load();
+    if (!location.hash && state.warmupOpened !== dateKey()) practice={stage:'intro'};
     render();
+    setInterval(tick, 250);
   } catch {
     app.innerHTML = '<main class="shell"><section class="card empty-card"><h1>Дневник не загрузился</h1><p>Проверь, разрешено ли этому сайту сохранять данные в браузере.</p></section></main>';
   }

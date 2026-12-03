@@ -1,4 +1,5 @@
 import { asDate, dateKey } from './dates.js';
+import { galleryAssets, projectSections, safeLink } from './journal-data.js';
 
 const storageKey = 'moy-ritm:v1';
 export const newId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -53,7 +54,9 @@ export function validateData(value) {
     && ['flex', 'fixed'].includes(item.kind) && typeof item.done === 'boolean' && string(item.note)
     && (item.externalId === undefined || text(item.externalId))
     && (item.kind === 'fixed' || (!item.time && !item.end))
-    && (!item.end || (item.time && item.end > item.time));
+    && (!item.end || (item.time && item.end > item.time))
+    && (item.duration === undefined || (Number.isInteger(item.duration) && item.duration >= 0 && item.duration <= 1440))
+    && (item.platform === undefined || ['', 'YouTube', 'Instagram', 'Telegram', 'TikTok'].includes(item.platform));
   const idea = item => record(item) && text(item.id) && text(item.title) && text(item.tag) && string(item.note);
   const step = item => record(item) && text(item.id) && text(item.title) && typeof item.done === 'boolean'
     && (item.taskId === undefined || text(item.taskId));
@@ -64,17 +67,49 @@ export function validateData(value) {
     && (!item.start || !item.deadline || item.start <= item.deadline) && uniqueList(item.steps, step);
   const journal = item => record(item) && [item.energy, item.mood].every(value => value === null || score(value))
     && string(item.focus) && string(item.reflection)
-    && (item.water === undefined || (Number.isInteger(item.water) && item.water >= 0 && item.water <= 8));
+    && (item.water === undefined || (Number.isInteger(item.water) && item.water >= 0 && item.water <= 8))
+    && (item.meals === undefined || (record(item.meals) && Object.entries(item.meals).every(([key, meal]) => ['breakfast','lunch','dinner','snack'].includes(key) && string(meal))))
+    && (item.rest === undefined || typeof item.rest === 'boolean')
+    && (item.cycleStart === undefined || typeof item.cycleStart === 'boolean')
+    && (item.symptoms === undefined || (Array.isArray(item.symptoms) && item.symptoms.every(text)));
   const vocal = item => record(item) && Number.isInteger(item.weekday) && item.weekday >= 0 && item.weekday <= 6
     && time(item.time) && optionalTime(item.end) && (!item.end || item.end > item.time);
 
   const reward = item => record(item) && text(item.title) && Number.isSafeInteger(item.price) && item.price > 0;
 
+  const nat = value => Number.isSafeInteger(value) && value >= 0;
+  const opt = (value, check) => value === undefined || check(value);
+  const image = value => value === '' || (string(value) && value.length <= 550000 && /^data:image\/(?:jpeg|png|webp|avif);base64,[A-Za-z0-9+/=]+$/.test(value));
+  const habit = item => record(item) && text(item.id) && text(item.title) && record(item.marks)
+    && Object.entries(item.marks).every(([day, mark]) => date(day) && ['done','missed','rest'].includes(mark));
+  const rewardEntry = item => reward(item) && text(item.id) && nat(item.saved) && item.saved <= item.price
+    && typeof item.redeemed === 'boolean' && ['item','treat'].includes(item.kind) && image(item.image) && opt(item.asset,key=>galleryAssets.includes(key));
+  const focus = item => record(item) && date(item.day) && categories.includes(item.category) && nat(item.seconds);
+  const session = item => focus(item) && text(item.id) && string(item.title);
+  const word = item => record(item) && text(item.id) && text(item.word) && text(item.meaning) && string(item.topic) && typeof item.known === 'boolean';
+  const writing = item => record(item) && text(item.id) && ['fr','en'].includes(item.lang) && text(item.title) && text(item.note);
+  const project = item => record(item) && text(item.id) && text(item.title) && string(item.note) && string(item.link)
+    && (!item.link || safeLink(item.link)) && typeof item.done === 'boolean' && nat(item.count)
+    && Object.hasOwn(projectSections,item.page) && projectSections[item.page].lists.some(([,key])=>key===item.tab)
+    && opt(item.image,image) && opt(item.tags,string) && opt(item.asset,key=>galleryAssets.includes(key));
+  const book = item => record(item) && text(item.id) && text(item.title) && string(item.author) && string(item.note) && image(item.image)
+    && nat(item.pages) && ['reading','want','done','abandoned','recommend'].includes(item.status)
+    && (item.finished === '' || date(item.finished));
+  const newFields = value => opt(value.habits, list=>uniqueList(list,habit)) && opt(value.rewards,list=>uniqueList(list,rewardEntry))
+    && opt(value.focusClock,item=>focus(item) && nat(item.started)) && opt(value.focusSessions,list=>uniqueList(list,session))
+    && opt(value.focusCategory,category=>categories.includes(category))
+    && opt(value.words,words=>record(words) && Object.entries(words).every(([lang,list])=>['fr','en'].includes(lang) && uniqueList(list,word)))
+    && opt(value.writing,list=>uniqueList(list,writing)) && opt(value.projectEntries,list=>uniqueList(list,project))
+    && opt(value.books,list=>uniqueList(list,book)) && opt(value.bookGoal,value=>nat(value)&&value>=1&&value<=500)
+    && opt(value.speechDays,list=>Array.isArray(list)&&list.every(date))
+    && opt(value.warmupOpened,date)
+    && opt(value.warmups,list=>Array.isArray(list) && list.every(run=>record(run) && date(run.day) && nat(run.errors) && nat(run.tenths) && run.tenths > 0));
+
   if (!record(value) || value.version !== 1 || !uniqueList(value.tasks, task)
       || !uniqueList(value.ideas, idea) || !uniqueList(value.goals, goal)
       || !record(value.journal) || !Object.entries(value.journal).every(([key, item]) => date(key) && journal(item))
       || (value.vocal !== null && !vocal(value.vocal))
-      || (value.reward !== undefined && !reward(value.reward))) {
+      || (value.reward !== undefined && !reward(value.reward)) || !newFields(value)) {
     throw new Error('В файле нет корректных данных дневника.');
   }
   return value;
