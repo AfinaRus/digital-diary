@@ -1,0 +1,405 @@
+import '@fontsource-variable/manrope';
+import './style.css';
+import { dateKey, displayDate, shiftDay } from './dates.js';
+import { diaryStore, newId, validateData } from './store.js';
+import { importCalendar } from './calendar.js';
+import {
+  button, creativeView, escape, goalView, header, ideaTags, labels, pages,
+  randomIdea, tasksFor, todayView, vocalView, weekdayOptions, weekView
+} from './views.js';
+
+const app = document.querySelector('#app');
+const dialog = document.querySelector('#editor');
+const status = document.querySelector('#status');
+let state;
+let selectedDay = dateKey();
+let activeFilter = ideaTags[0];
+let generatedIdea;
+let pendingSave = Promise.resolve();
+let announcement;
+let submitting = false;
+
+const currentPage = () => Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'today';
+const blankJournal = () => ({ focus: '', reflection: '', mood: null, energy: null });
+
+function say(message) {
+  status.textContent = message;
+  clearTimeout(announcement);
+  announcement = setTimeout(() => { status.textContent = ''; }, 4500);
+}
+
+function render() {
+  const page = currentPage();
+  const focus = document.activeElement;
+  const views = {
+    today: () => todayView(state, selectedDay),
+    week: () => weekView(state, selectedDay),
+    goals: () => goalView(state),
+    creative: () => creativeView(state, activeFilter, generatedIdea),
+    vocal: () => vocalView(state)
+  };
+  app.innerHTML = `${header(page)}<main class="shell">${views[page]()}</main>`;
+  if (focus?.dataset.action) {
+    const next = [...app.querySelectorAll('[data-action]')].find(element =>
+      Object.entries(focus.dataset).every(([key, value]) => element.dataset[key] === value));
+    next?.focus({ preventScroll: true });
+  }
+}
+
+function change(edit) {
+  const write = pendingSave.then(async () => {
+    const next = structuredClone(state);
+    edit(next);
+    await diaryStore.save(next);
+    state = next;
+    render();
+  });
+  pendingSave = write.catch(() => {});
+  return write;
+}
+
+function apply(edit, message) {
+  return change(edit).then(() => { if (message) say(message); }).catch(() => say('Не удалось сохранить данные.'));
+}
+
+function syncStep(next, id, done) {
+  for (const goal of next.goals) {
+    for (const step of goal.steps) {
+      if (step.taskId !== id) continue;
+      if (done === undefined) delete step.taskId;
+      else step.done = done;
+    }
+  }
+}
+
+function formField(label, name, value = '', { type = 'text', required = false, hint = '', max } = {}) {
+  return `<label class="field"><span>${label}</span>
+    <input name="${name}" type="${type}" value="${escape(value)}" ${required ? 'required' : ''} ${max ? `maxlength="${max}"` : ''}>${hint ? `<small>${hint}</small>` : ''}</label>`;
+}
+
+function textArea(label, name, value = '', max = 1200) {
+  return `<label class="field"><span>${label}</span><textarea name="${name}" rows="4" maxlength="${max}">${escape(value)}</textarea></label>`;
+}
+
+function optionsField(label, name, options, selected) {
+  return `<label class="field"><span>${label}</span><select name="${name}" aria-label="${escape(label)}">${options.map(([value, name]) =>
+    `<option value="${escape(value)}" ${String(value) === String(selected) ? 'selected' : ''}>${escape(name)}</option>`).join('')}</select></label>`;
+}
+
+function editor(title, fields, submit, { submitText = 'Сохранить', extra = '', bind } = {}) {
+  dialog.innerHTML = `<div class="dialog-inner"><div class="card-heading"><h2 id="editor-title">${escape(title)}</h2>
+    ${button('close', '', { symbol: 'close', style: 'icon-button', title: 'Закрыть' })}</div>
+    <form class="editor-form">${fields}<p class="form-error" role="alert" hidden></p>
+    <div class="form-actions">${extra}${submit ? `<button type="submit" class="button primary">${submitText}</button>` : ''}</div></form></div>`;
+  dialog.setAttribute('aria-labelledby', 'editor-title');
+  const form = dialog.querySelector('form');
+  bind?.(form);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (!submit || submitting) return;
+    const error = form.querySelector('.form-error');
+    error.hidden = true;
+    const submitButton = form.querySelector('[type=submit]');
+    submitting = true;
+    submitButton.disabled = true;
+    try {
+      await submit(new FormData(form));
+      dialog.close();
+    } catch (issue) {
+      error.textContent = issue.message || 'Не удалось сохранить.';
+      error.hidden = false;
+    } finally {
+      submitting = false;
+      submitButton.disabled = false;
+    }
+  };
+  if (!dialog.open) dialog.showModal();
+  form.querySelector('input:not([type=file]), textarea, select')?.focus();
+}
+
+const formText = (values, name) => String(values.get(name) ?? '').trim();
+
+function requiredText(values, name, message) {
+  const value = formText(values, name);
+  if (!value) throw new Error(message);
+  return value;
+}
+
+function removeConfirm(title, message, remove) {
+  editor(title, `<p class="dialog-description">${escape(message)}</p>`, remove, {
+    submitText: 'Удалить', extra: button('close', 'Отмена', { style: 'outline' })
+  });
+}
+
+function taskEditor({ existing, day = selectedDay, kind = 'flex', category = 'study' }) {
+  if (existing?.externalId?.startsWith('vocal|')) return vocalEditor();
+  const start = existing?.time ?? '';
+  const end = existing?.end ?? '';
+  const type = existing?.kind ?? kind;
+  editor(existing ? 'Редактировать задачу' : kind === 'fixed' ? 'Новое событие' : 'Новая задача',
+    formField('Название', 'title', existing?.title, { required: true, max: 180 }) +
+    `<div class="form-grid">${formField('Дата', 'date', existing?.date ?? day, { type: 'date', required: true })}
+    ${optionsField('Раздел', 'category', Object.entries(labels), existing?.category ?? category)}</div>` +
+    optionsField('Тип планирования', 'kind', [['flex', 'Гибкая задача'], ['fixed', 'По расписанию']], type) +
+    `<div class="form-grid" data-time-fields>${formField('Начало', 'time', start, { type: 'time' })}${formField('Окончание', 'end', end, { type: 'time' })}</div>` +
+    textArea('Заметка', 'note', existing?.note), async values => {
+      const kind = formText(values, 'kind');
+      const time = kind === 'fixed' ? formText(values, 'time') : '';
+      const end = kind === 'fixed' ? formText(values, 'end') : '';
+      if (end && (!time || end <= time)) throw new Error('Время окончания должно быть позже начала.');
+      const saved = {
+        ...existing, id: existing?.id ?? newId(), done: existing?.done ?? false,
+        title: requiredText(values, 'title', 'Введи название задачи.'), date: formText(values, 'date'),
+        category: formText(values, 'category'), kind, time, end, note: formText(values, 'note')
+      };
+      await change(next => { next.tasks = existing ? next.tasks.map(task => task.id === saved.id ? saved : task) : [...next.tasks, saved]; });
+      say('Задача сохранена');
+    }, {
+      bind(form) {
+        const sync = () => { form.querySelector('[data-time-fields]').hidden = form.elements.kind.value !== 'fixed'; };
+        form.elements.kind.addEventListener('change', sync);
+        sync();
+      },
+      extra: existing ? button('delete-task', 'Удалить', { style: 'danger', data: `data-id="${escape(existing.id)}"` }) +
+        (existing.kind === 'flex' && !existing.done ? button('move-task', 'На завтра', { style: 'outline', data: `data-id="${escape(existing.id)}"` }) : '') : ''
+    });
+}
+
+function journalEditor(field) {
+  const day = selectedDay;
+  const value = state.journal[day]?.[field];
+  const focus = field === 'focus';
+  editor(focus ? 'Фокус дня' : 'Итог дня', focus ? formField('Главное дело', 'text', value, { max: 180 }) :
+    textArea('Что получилось? Что хочется перенести?', 'text', value), values =>
+    change(next => { next.journal[day] = { ...blankJournal(), ...next.journal[day], [field]: formText(values, 'text') }; }));
+}
+
+function goalEditor(existing) {
+  editor(existing ? 'Редактировать цель' : 'Новая цель',
+    formField('Название', 'title', existing?.title, { required: true, max: 180 }) +
+    optionsField('Раздел', 'category', Object.entries(labels), existing?.category ?? 'study') +
+    `<div class="form-grid">${formField('Старт', 'start', existing?.start, { type: 'date' })}${formField('Срок', 'deadline', existing?.deadline, { type: 'date' })}</div>` +
+    textArea('Шаги, по одному на строку', 'steps', existing?.steps.map(step => step.title).join('\n'), 2500),
+    async values => {
+      const steps = formText(values, 'steps').split('\n').map(line => line.trim()).filter(Boolean);
+      const old = [...(existing?.steps ?? [])];
+      const start = formText(values, 'start');
+      const deadline = formText(values, 'deadline');
+      if (start && deadline && start > deadline) throw new Error('Дата начала должна быть раньше срока.');
+      const goal = {
+        id: existing?.id ?? newId(), title: requiredText(values, 'title', 'Введи название цели.'),
+        category: formText(values, 'category'), start, deadline,
+        steps: steps.map(title => {
+          const index = old.findIndex(step => step.title === title);
+          return index >= 0 ? old.splice(index, 1)[0] : { id: newId(), title, done: false };
+        })
+      };
+      await change(next => { next.goals = existing ? next.goals.map(item => item.id === goal.id ? goal : item) : [...next.goals, goal]; });
+    }, { extra: existing ? button('delete-goal', 'Удалить', { style: 'danger', data: `data-id="${escape(existing.id)}"` }) : '' });
+}
+
+function planStep(goal, step) {
+  const today = dateKey();
+  const start = goal.start > today ? goal.start : today;
+  const dates = goal.steps.map(item => state.tasks.find(task => task.id === item.taskId)?.date).filter(Boolean).sort();
+  const offset = goal.category === 'creative' ? 3 : 1;
+  const following = dates.length ? shiftDay(dates.at(-1), offset) : start;
+  const suggested = goal.deadline >= start && following > goal.deadline ? goal.deadline : (following < start ? start : following);
+  editor('Добавить шаг в план', `<p class="dialog-description">${escape(step.title)}</p>` +
+    formField('Дата', 'date', suggested, { type: 'date', required: true }), values => change(next => {
+      const target = next.goals.find(item => item.id === goal.id)?.steps.find(item => item.id === step.id);
+      if (!target || target.taskId) return;
+      const task = { id: newId(), title: target.title, category: goal.category, date: formText(values, 'date'),
+        time: '', end: '', kind: 'flex', done: target.done, note: goal.title };
+      target.taskId = task.id;
+      next.tasks.push(task);
+    }), { submitText: 'Добавить в план' });
+}
+
+function ideaEditor(existing, initial) {
+  const source = existing ?? initial;
+  editor(existing ? 'Редактировать идею' : 'Новая идея',
+    formField('Идея', 'title', source?.title, { required: true, max: 220 }) +
+    optionsField('Формат', 'tag', ideaTags.slice(1).map(tag => [tag, tag]), source?.tag ?? activeFilter) +
+    textArea('Детали и наброски', 'note', source?.note), async values => {
+      const idea = { id: existing?.id ?? newId(), title: requiredText(values, 'title', 'Введи название идеи.'),
+        tag: formText(values, 'tag'), note: formText(values, 'note') };
+      await change(next => { next.ideas = existing ? next.ideas.map(item => item.id === idea.id ? idea : item) : [...next.ideas, idea]; });
+      if (activeFilter !== ideaTags[0] && activeFilter !== idea.tag) {
+        activeFilter = idea.tag;
+        render();
+      }
+    }, { extra: existing ? button('delete-idea', 'Удалить', { style: 'danger', data: `data-id="${escape(existing.id)}"` }) : '' });
+}
+
+function vocalEditor() {
+  const initial = state.vocal;
+  const days = [1, 2, 3, 4, 5, 6, 0].map(index => [index, weekdayOptions[index]]);
+  editor('Еженедельное занятие', optionsField('День недели', 'weekday', days, initial?.weekday) +
+    `<div class="form-grid">${formField('Начало', 'time', initial?.time, { type: 'time', required: true })}
+    ${formField('Окончание', 'end', initial?.end, { type: 'time' })}</div>`, async values => {
+      const time = formText(values, 'time');
+      const end = formText(values, 'end');
+      if (end && end <= time) throw new Error('Время окончания должно быть позже начала.');
+      await change(next => { next.vocal = { weekday: Number(values.get('weekday')), time, end }; });
+    }, { extra: initial ? button('delete-vocal', 'Убрать повтор', { style: 'danger' }) : '' });
+}
+
+function downloadBackup() {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `moy-ritm-${dateKey()}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  say('Резервная копия скачана');
+}
+
+function importBackup() {
+  editor('Восстановить дневник', '<p class="dialog-description">Данные из файла заменят записи в этом браузере.</p><label class="field"><span>Файл резервной копии</span><input type="file" name="file" accept=".json,application/json" required></label>', async values => {
+    const restored = validateData(JSON.parse(await values.get('file').text()));
+    await change(next => Object.assign(next, restored));
+    say('Дневник восстановлен');
+  }, { submitText: 'Заменить записи' });
+}
+
+function calendarEditor() {
+  editor('Импорт расписания', '<p class="dialog-description">Загрузи файл .ics из календаря. События появятся в расписании. Повторяющиеся события добавятся на год вперёд.</p><label class="field"><span>Файл календаря</span><input name="file" type="file" accept=".ics,text/calendar" required></label>', async values => {
+    let events;
+    try {
+      events = importCalendar(await values.get('file').text());
+    } catch {
+      throw new Error('Не удалось прочитать файл .ics.');
+    }
+    let count = 0;
+    await change(next => {
+      const imported = new Set(next.tasks.map(task => task.externalId));
+      const newTasks = events.filter(task => !imported.has(task.externalId));
+      count = newTasks.length;
+      next.tasks.push(...newTasks);
+    });
+    say(count ? `Добавлено событий: ${count}` : 'Новых событий нет');
+  }, { submitText: 'Импортировать' });
+}
+
+function openDay(day) {
+  selectedDay = day;
+  if (currentPage() === 'today') render();
+  else location.hash = 'today';
+}
+
+function matchingStep(target) {
+  const goal = state.goals.find(item => item.id === target.dataset.id);
+  return { goal, step: goal?.steps.find(item => item.id === target.dataset.step) };
+}
+
+const actions = {
+  close: () => { if (!submitting) dialog.close(); },
+  previous: () => { selectedDay = shiftDay(selectedDay, currentPage() === 'week' ? -7 : -1); render(); },
+  next: () => { selectedDay = shiftDay(selectedDay, currentPage() === 'week' ? 7 : 1); render(); },
+  'pick-date': () => editor('Перейти к дате', formField('Дата', 'date', selectedDay, { type: 'date', required: true }),
+    values => { selectedDay = formText(values, 'date'); render(); }, { submitText: 'Открыть' }),
+  'open-day': target => openDay(target.dataset.day),
+  focus: () => journalEditor('focus'),
+  reflection: () => journalEditor('reflection'),
+  score: target => {
+    const { field, score } = target.dataset;
+    const day = selectedDay;
+    return apply(next => {
+      const note = { ...blankJournal(), ...next.journal[day] };
+      note[field] = note[field] === Number(score) ? null : Number(score);
+      next.journal[day] = note;
+    });
+  },
+  'new-task': target => taskEditor(target.dataset),
+  'edit-task': target => {
+    const task = tasksFor(state, target.dataset.day).find(item => item.id === target.dataset.id);
+    if (task) taskEditor({ existing: task });
+  },
+  'check-task': target => {
+    const { day, id } = target.dataset;
+    return apply(next => {
+      const current = tasksFor(next, day).find(item => item.id === id);
+      if (!current) return;
+      if (current.virtual) {
+        const { virtual, ...task } = current;
+        next.tasks.push({ ...task, done: true });
+      } else if (current.externalId?.startsWith('vocal|')) {
+        next.tasks = next.tasks.filter(item => item.id !== id);
+      } else {
+        current.done = !current.done;
+        syncStep(next, id, current.done);
+      }
+    });
+  },
+  'move-task': async target => {
+    const { id } = target.dataset;
+    const destination = shiftDay(state.tasks.find(item => item.id === id).date, 1);
+    try {
+      await change(next => { next.tasks.find(item => item.id === id).date = destination; });
+      say(`Перенесено на ${displayDate(destination)}`);
+      dialog.close();
+    } catch {
+      say('Не удалось перенести задачу.');
+    }
+  },
+  'delete-task': target => removeConfirm('Удалить задачу?', 'Запись исчезнет из плана.', () => change(next => {
+    next.tasks = next.tasks.filter(item => item.id !== target.dataset.id);
+    syncStep(next, target.dataset.id);
+  })),
+  'new-goal': () => goalEditor(),
+  'edit-goal': target => goalEditor(state.goals.find(item => item.id === target.dataset.id)),
+  'delete-goal': target => removeConfirm('Удалить цель?', 'Задачи, уже добавленные в план, останутся в плане.',
+    () => change(next => { next.goals = next.goals.filter(item => item.id !== target.dataset.id); })),
+  'plan-step': target => { const { goal, step } = matchingStep(target); if (step) planStep(goal, step); },
+  'check-step': target => {
+    const { id, step: stepId } = target.dataset;
+    return apply(next => {
+      const step = next.goals.find(item => item.id === id)?.steps.find(item => item.id === stepId);
+      if (!step) return;
+      step.done = !step.done;
+      const task = next.tasks.find(item => item.id === step.taskId);
+      if (task) task.done = step.done;
+    });
+  },
+  'new-idea': () => ideaEditor(),
+  'edit-idea': target => ideaEditor(state.ideas.find(item => item.id === target.dataset.id)),
+  'delete-idea': target => removeConfirm('Удалить идею?', 'Идея исчезнет из банка.',
+    () => change(next => { next.ideas = next.ideas.filter(item => item.id !== target.dataset.id); })),
+  filter: target => { activeFilter = ideaTags[Number(target.dataset.index)]; generatedIdea = undefined; render(); },
+  generate: () => { generatedIdea = randomIdea(activeFilter, generatedIdea); render(); },
+  'save-generated': () => ideaEditor(null, generatedIdea),
+  'vocal-slot': vocalEditor,
+  'delete-vocal': () => removeConfirm('Убрать еженедельный повтор?', 'Отмеченные занятия сохранятся в дневнике.',
+    () => change(next => { next.vocal = null; })),
+  'import-calendar': calendarEditor,
+  settings: () => editor('Данные дневника', '<p class="dialog-description">Дневник хранит записи в этом браузере. Чтобы перенести их на другое устройство, скачай копию и открой её там.</p><div class="settings-grid">' +
+    button('backup', 'Скачать копию', { symbol: 'note', style: 'outline' }) +
+    button('restore', 'Восстановить копию', { symbol: 'inbox', style: 'outline' }) +
+    button('import-calendar', 'Импорт календаря', { symbol: 'calendar', style: 'outline' }) + '</div>'),
+  backup: downloadBackup,
+  restore: importBackup
+};
+
+document.addEventListener('click', event => {
+  const target = event.target.closest('[data-action]');
+  if (!target || !state || submitting) return;
+  actions[target.dataset.action]?.(target);
+});
+
+window.addEventListener('hashchange', () => {
+  if (!state) return;
+  render();
+  window.scrollTo(0, 0);
+});
+
+async function start() {
+  try {
+    state = await diaryStore.load();
+    render();
+  } catch {
+    app.innerHTML = '<main class="shell"><section class="card empty-card"><h1>Дневник не загрузился</h1><p>Проверь, разрешено ли этому сайту сохранять данные в браузере.</p></section></main>';
+  }
+}
+
+start();
