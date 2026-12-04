@@ -1,11 +1,12 @@
-import catPhoto from './journal-cat.webp';
+import dogPhoto from './journal-dog.webp';
+
+export { dogPhoto };
 
 const paths = {
   list: '<path d="M10 6h10M10 12h10M10 18h10M3 6l1 1 3-3M3 12l1 1 3-3M3 18l1 1 3-3"/>',
   words: '<path d="M4 4h16v12H9l-5 4zm4 5h8m-8 3h6"/>',
   idea: '<path d="M9 18h6m-5 3h4m-5-6c0-2-3-3-3-7a6 6 0 0 1 12 0c0 4-3 5-3 7"/>',
   heart: '<path d="M20 5c-3-3-7-1-8 2-1-3-5-5-8-2-5 5 5 12 8 15 3-3 13-10 8-15Z"/>',
-  yarn: '<circle cx="12" cy="12" r="8"/><path d="M5 9c5 0 10 4 12 8M7 6c5 0 10 4 12 8M5 14c3 0 5 3 6 6M16 5l-3 4m6-1-3 3"/>',
   bag: '<path d="M5 8h14l2 13H3zm4 1V6a3 3 0 0 1 6 0v3"/>',
   play: '<path d="m8 5 11 7-11 7z"/>',
   pause: '<path d="M9 5v14m6-14v14"/>',
@@ -40,9 +41,9 @@ const paths = {
 
 export const icon = (name, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] ?? ''}</svg>`;
 
-export function catTrail(percent) {
-  return `<div class="cat-trail" aria-hidden="true" style="--journey-progress:${percent / 100}">
-    <img class="trail-kitten" src="${catPhoto}" width="80" height="74" alt="">
-    <span class="trail-yarn">🧶</span>
+export function dogTrail(percent) {
+  return `<div class="dog-trail" aria-hidden="true" style="--journey-progress:${percent / 100}">
+    <img class="trail-dog" src="${dogPhoto}" width="152" height="85" alt="">
+    <span class="trail-treat">🦴</span>
   </div>`;
 }

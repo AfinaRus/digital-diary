@@ -21,7 +21,7 @@ export function wordsFor(state, lang) {
 
 const rewardExamples = [
   ['cup','Керамическая кружка',25], ['sweater','Тёплый свитер',120],
-  ['yarn','Пряжа для нового проекта',60], ['camera','Плёночный фотоаппарат',250]
+  ['camera','Плёночный фотоаппарат',250]
 ];
 
 export const galleryAssets = ['cup','sweater','yarn','camera'];
@@ -35,10 +35,7 @@ export function effectiveRewards(state) {
 }
 
 export function projectsFor(state) {
-  return state.projectEntries ?? [
-    { id:'knitting-sweater',title:'Свитер с круглой горловиной',note:'Пример проекта. Добавь свою схему и заметку о следующем шаге.',asset:'sweater',tab:'plans' },
-    { id:'knitting-yarn',title:'Мягкая пряжа',note:'Образцы для будущих проектов.',asset:'yarn',tab:'materials' }
-  ].map(item=>({...item,page:'knitting',link:'',image:'',done:false,count:0}));
+  return state.projectEntries ?? [];
 }
 
 export function booksFor(state) {
@@ -116,8 +113,6 @@ export const projectSections = {
   health: { title: 'Тренировки', script: 'mon corps', description: 'План тренировок, прогулок и отдыха.', stamp: 'heart',
     lists: [['План недели','training'], ['Журнал','notes'], ['Мои тренировки','templates'],
       ['Список покупок','shopping'], ['Рецепты','recipes']] },
-  knitting: { title: 'Вязание', script: 'mon tricot', description: 'Проекты, схемы и место, на котором ты остановилась.', stamp: 'yarn',
-    lists: [['Проекты', 'projects'], ['Планы','plans'], ['Пряжа','materials'], ['Калькулятор','calculator']] },
   care: { title: 'Бренды и уход', script: 'mes favoris', description: 'Закладки на любимые бренды и вещи, к которым хочется вернуться.', stamp: 'bag',
     lists: [['Одежда','favorites'], ['Косметика','notes']] },
   grow: { title: 'Саморазвитие', script: 'mon esprit', description: 'Речь, история, чтение и упражнения на мышление.', stamp: 'idea',

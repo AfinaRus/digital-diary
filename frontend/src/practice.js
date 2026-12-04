@@ -1,6 +1,7 @@
 import { dateKey, displayDate } from './dates.js';
 import { practiceStreak, wordsFor } from './journal-data.js';
 import { button, escape } from './ui.js';
+import { dogPhoto } from './visuals.js';
 
 const decimal = value => new Intl.NumberFormat('ru-RU', {minimumFractionDigits:1,maximumFractionDigits:1}).format(value / 10);
 const random = max => Math.floor(Math.random() * max);
@@ -49,14 +50,14 @@ export function practiceShell(state, practice) {
     const best = runs.length ? decimal(Math.min(...runs.map(run=>run.tenths))) : '—';
     const hour = new Date().getHours();
     const evening = hour >= 17 || hour < 5;
-    return `<main class="warmup-screen"><div class="warmup-content">
+    return `<main class="warmup-screen warmup-intro"><div class="warmup-content">
       <div class="warmup-date"><span>${evening ? 'Вечер' : 'Начало дня'}</span><span>${displayDate(dateKey())}</span></div>
       <p class="script-greeting" lang="fr">${evening ? 'bonsoir' : 'bonjour'}</p><h1>Перезагрузи<br>голову</h1>
       <p class="warmup-description">Примеры, французские и английские слова на скорость</p>
       <div class="warmup-tags"><span>🔢 примеры</span><span>🇫🇷 слова</span><span>🇬🇧 words</span></div>
       <div class="warmup-stats"><div><strong>${practiceStreak(runs)}</strong><small>дней подряд</small></div><div><strong>${best}</strong><small>рекорд, сек</small></div></div>
       <div class="warmup-actions">${button('warmup-start','Начать',{style:'primary'})}${button('warmup-skip','Открыть дневник',{style:'quiet-button'})}</div>
-    </div></main>`;
+    </div><img class="warmup-dog" src="${dogPhoto}" width="152" height="85" alt=""></main>`;
   }
   const inWarmup = practice.kind === 'warmup';
   if (practice.stage === 'done') {

@@ -33,7 +33,7 @@
 .start-focus input, .focus-timer select, .project-entry input { width: 100%; min-width: 0; border: 1px solid #dfe4d9; border-radius: 9px; background: #e9eee2; color: var(--text); padding: 7px 10px; font-size: 13px; }
 .focus-suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 7px; font-size: 11px; color: var(--muted); }
 .focus-suggestions > .button { min-height: 28px; padding: 4px 8px; font-size: 11px; }
-.cat-trail::before { content: ''; position: absolute; bottom: -2px; left: 0; width: calc(100% * var(--journey-progress)); height: 3px; border-radius: 5px; background: linear-gradient(90deg, #70a052, #bd88c7); }
+.dog-trail::before { content: ''; position: absolute; bottom: -2px; left: 0; width: calc(100% * var(--journey-progress)); height: 3px; border-radius: 5px; background: linear-gradient(90deg, #70a052, #bd88c7); }
 .right-agenda { display: grid; gap: 13px; }
 .month-card, .agenda-card { padding: 13px; }
 .month-controls { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
@@ -98,6 +98,7 @@
 .focus-total { display: block; margin: 7px 0; font-size: 24px; }
 .focus-breakdown { display: flex; height: 7px; background: #e9eee3; overflow: hidden; border-radius: 20px; margin: 9px 0 5px; }
 .focus-breakdown span { flex-basis: 0; background: #749d87; }
+.focus-breakdown .work { background: #7195a4; }
 .focus-breakdown .creative { background: #bd8cc4; }
 .focus-breakdown .voice { background: #d39aa8; }
 .focus-breakdown .training { background: #9fbd70; }
@@ -186,6 +187,12 @@
 .warmup-stats strong { display: block; font: 400 clamp(32px,5vw,63px)/1.01 'Oranienbaum',Georgia,serif; color: #193014; }
 .warmup-stats small { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .12em; margin-top: 4px; }
 .warmup-screen .button { border-radius: 99px; }
+.warmup-intro { position: relative; }
+.warmup-dog { position: absolute; right: clamp(14px, 5vw, 72px); bottom: clamp(12px, 5vh, 52px); width: clamp(90px, 14vw, 170px); height: auto; transform: rotate(-5deg); filter: drop-shadow(0 3px 4px #5142322b); }
+@media (max-width: 640px), (max-height: 760px) {
+  .warmup-intro { align-content: center; gap: 12px; }
+  .warmup-dog { position: static; justify-self: end; }
+}
 .quiet-button { color: #4c594a; text-decoration: underline; text-underline-offset: 3px; }
 .warmup-chart { display: flex; gap: 4px; width: max-content; max-width: 100%; height: 46px; margin: 11px auto 0; align-items: end; }
 .warmup-chart i { width: 8px; background: #a7c982; border-radius: 3px 3px 0 0; }
@@ -256,7 +263,6 @@
 .speech-form { margin-top: 11px; display: grid; gap: 9px; justify-items: start; }
 .speech-form > * { width: 100%; }
 .speech-form > .button { width: auto; }
-.gauge-form { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 10px; align-items: end; margin-top: 10px; }
 .project-search { margin-top: 10px; max-width: 330px; }
 .project-image { width: 100%; aspect-ratio: 1.18; object-fit: cover; border-radius: 8px; margin-bottom: 7px; }
 .project-tags { display: flex; gap: 4px; flex-wrap: wrap; }

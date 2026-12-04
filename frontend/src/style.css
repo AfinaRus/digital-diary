@@ -94,9 +94,9 @@ h1, h2, h3, .task-copy { overflow-wrap: anywhere; }
 .journey-heading { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
 .journey-heading p { color: #272d23; }
 .journey-heading strong { color: #656c61; font-size: 12px; white-space: nowrap; }
-.cat-trail { position: relative; height: 91px; border-bottom: 2px dotted #d4d7cf; --kitten-width: 79px; }
-.trail-kitten { position: absolute; left: calc(var(--journey-progress) * (100% - var(--kitten-width) - 25px)); bottom: -2px; width: var(--kitten-width); height: 74px; object-fit: contain; object-position: center bottom; transition: left 240ms ease; }
-.trail-yarn { position: absolute; bottom: 1px; right: 2px; font-size: 29px; line-height: 1.1; filter: hue-rotate(43deg) saturate(.9); }
+.dog-trail { position: relative; height: 91px; border-bottom: 2px dotted #d4d7cf; --dog-width: 145px; }
+.trail-dog { position: absolute; left: calc(var(--journey-progress) * (100% - var(--dog-width) - 34px)); bottom: -2px; width: var(--dog-width); height: 74px; object-fit: contain; object-position: center bottom; transition: left 240ms ease; }
+.trail-treat { position: absolute; bottom: 0; right: 0; display: grid; width: 32px; height: 32px; place-items: center; border-radius: 50%; background: #f3eadc; font-size: 22px; line-height: 1; }
 .journey-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; padding-top: 7px; }
 .points-pill, .reward-pill { display: inline-flex; align-items: center; gap: 4px; min-height: 27px; padding: 3px 9px; border: 1px solid #cbd6a7; border-radius: 99px; background: #eff3d8; color: #2e431c; font-size: 11px; font-weight: 650; }
 .daily-points { color: #526044; white-space: nowrap; }
@@ -115,7 +115,7 @@ h1, h2, h3, .task-copy { overflow-wrap: anywhere; }
 .focus-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 14px; padding: 9px 11px; background: #eff2e9; border-radius: 10px; }
 .focus-row h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
 .focus-row p { margin-top: 3px; font-size: 13px; overflow-wrap: anywhere; }
-@media (prefers-reduced-motion: reduce) { .trail-kitten { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .trail-dog { transition: none; } }
 progress { display: flex; gap: 10px; justify-content: space-between; align-items: center; margin: 5px 0 7px; font-size: 12px; font-weight: 750; }
 .hero-progress span { display: flex; align-items: center; gap: 7px; }
 .hero-progress strong { font-weight: 850; white-space: nowrap; }
@@ -147,6 +147,7 @@ progress::-moz-progress-bar { background: #477153; border-radius: 999px; }
 .task-time { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); white-space: nowrap; }
 .tag { display: inline-flex; border-radius: 99px; padding: 4px 8px; font-size: 11px; line-height: 1.3; font-weight: 800; background: #e9eee6; color: #465e51; text-align: center; }
 .tag.study { background: #e9efdf; color: #415939; }
+.tag.work { background: #e2edf0; color: #345764; }
 .tag.creative { background: #f0e5f4; color: #664674; }
 .tag.voice { background: #f5e6e9; color: #774556; }
 .tag.home, .tag.training { background: #f5edda; color: #694f26; }
@@ -225,9 +226,9 @@ dialog::backdrop { background: rgb(30 45 39 / 38%); }
   .day-intro h1 { font-size: clamp(36px, 8.6vw, 54px); }
   .day-summary, .journey-heading p { font-size: 17px; }
   .journey-card, .start-card { padding-inline: 13px !important; }
-  .cat-trail { height: 73px; --kitten-width: 66px; }
-  .trail-kitten { height: 60px; }
-  .trail-yarn { font-size: 25px; }
+  .dog-trail { height: 73px; --dog-width: 113px; }
+  .trail-dog { height: 60px; }
+  .trail-treat { font-size: 20px; }
   .start-scores { gap: 10px; }
   .scores { gap: 3px; }
   .page-heading { align-items: start; margin-bottom: 14px; flex-direction: column; gap: 10px; }

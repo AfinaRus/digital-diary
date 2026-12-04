@@ -69,7 +69,6 @@ function render() {
     goals: () => goalView(state),
     creative: () => creativeView(state, activeFilter, generatedIdea, view, selectedDay),
     health: () => healthView(state,selectedDay,view,day=>tasksFor(state,day),taskRows),
-    knitting: () => project('knitting'),
     care: () => project('care'),
     vocal: () => vocalView(state)
   };
@@ -430,7 +429,7 @@ function nextQuestion(correct) {
 }
 
 function closePractice() {
-  if (!practice || practice.kind==='warmup') {
+  if (practice?.kind !== 'word') {
     practice=undefined;
     return apply(next=>{next.warmupOpened=dateKey();});
   }
@@ -481,11 +480,6 @@ app.addEventListener('submit', event => {
       next.journal[day]={...blankJournal(),...next.journal[day],
         meals:Object.fromEntries(Object.keys(mealLabels).map(meal=>[meal,formText(values,meal)]))};
     },'Меню сохранено');
-  } else if (event.target.matches('[data-gauge-form]')) {
-    event.preventDefault();
-    const values=new FormData(event.target);
-    const count=Math.round(Number(values.get('stitches')) * Number(values.get('target')) / Number(values.get('sample')));
-    event.target.querySelector('output').textContent=`Примерно ${count} петель`;
   } else if (event.target.matches('[data-speech-form]')) {
     event.preventDefault();
     const values=new FormData(event.target);

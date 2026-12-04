@@ -175,14 +175,12 @@ export function journalControls(app) {
       formField('Название','title',existing?.title,{required:true,max:150})+
       formField('Ссылка','link',existing?.link,{type:'url'})+
       (page==='care' ? formField('Теги через запятую','tags',existing?.tags,{max:150}) : '')+
-      (page==='knitting' ? '<label class="field"><span>Фото до 400 КБ</span><input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/avif"></label>' : '')+
-      textArea('Заметка','note',existing?.note,3500), async values=>{
+      textArea('Заметка','note',existing?.note,3500), values=>{
         const title=requiredText(values,'title','Введи название.');
         const link=formText(values,'link');
         if (link && !safeLink(link)) throw new Error('Введи ссылку, начинающуюся с https:// или http://.');
-        const image=await imageUpload(values.get('image')) || existing?.image || '';
         return change(next=>{next.projectEntries=replace(projectsFor(next),{
-          id:existing?.id ?? newId(), title,link,image,asset:existing?.asset,tags:formText(values,'tags'),note:formText(values,'note'),page,tab,done:existing?.done ?? false,count:existing?.count ?? 0
+          ...existing,id:existing?.id ?? newId(), title,link,tags:formText(values,'tags'),note:formText(values,'note'),page,tab,done:existing?.done ?? false,count:existing?.count ?? 0
         });});
     },{extra:existing ? button('project-delete','Удалить',{style:'danger',data:itemData(existing.id)}) : ''});
   }
@@ -221,21 +219,11 @@ export function journalControls(app) {
     'book-edit':bookEditor,
     'book-delete':target=>deleteFrom(target,'books','Удалить книгу?'),
     'project-edit':projectEditor,
-    'knit-start':target=>apply(next=>{
-      next.projectEntries=projectsFor(next);
-      const item=next.projectEntries.find(entry=>entry.id===target.dataset.id);
-      if (item) {item.tab='projects';item.done=false;}
-    },'Проект перенесён в работу'),
     'project-delete':target=>deleteFrom(target,'projectEntries','Удалить запись?'),
     'project-check':target=>apply(next=>{
       next.projectEntries=projectsFor(next);
       const item=next.projectEntries.find(entry=>entry.id===target.dataset.id);
       if (item) item.done=!item.done;
-    }),
-    'project-row':target=>apply(next=>{
-      next.projectEntries=projectsFor(next);
-      const item=next.projectEntries.find(entry=>entry.id===target.dataset.id);
-      if (item) item.count=Math.max(0,item.count+Number(target.dataset.amount));
     })
   };
 }

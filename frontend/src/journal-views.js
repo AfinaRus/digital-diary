@@ -224,18 +224,9 @@ export function projectView(state, page, tab, extra = '') {
   const section = projectSections[page];
   const all = projectsFor(state).filter(item => item.page===page);
   const completed=all.filter(item=>item.done).length;
-  return `${sectionHero(section.title,section.script,section.description,section.stamp,[[all.length,'записей'],[completed,page==='care'?'любимых':'завершено']],page === 'knitting' ? 'lemon' : page==='care' ? 'lilac' : 'sage')}
+  return `${sectionHero(section.title,section.script,section.description,section.stamp,[[all.length,'записей'],[completed,page==='care'?'любимых':'завершено']],page==='care' ? 'lilac' : 'sage')}
     <div class="editorial-tabs">${section.lists.map(([name,key]) => segment('project-tab',name,tab===key,`data-tab="${key}"`)).join('')}</div>
-    ${extra}${tab==='calculator' ? knittingCalculator() : ['math','practice'].includes(tab) ? '' : projectPanel(state,page,tab)}`;
-}
-
-function knittingCalculator() {
-  return `<section class="card"><h2 class="caps">Плотность вязания</h2><form class="gauge-form" data-gauge-form>
-    <label class="field"><span>Петель в образце</span><input name="stitches" type="number" min="1" max="3000" required></label>
-    <label class="field"><span>Ширина образца, см</span><input name="sample" type="number" min="0.1" max="1000" step="0.1" required></label>
-    <label class="field"><span>Ширина изделия, см</span><input name="target" type="number" min="0.1" max="10000" step="0.1" required></label>
-    <button class="button primary" type="submit">Рассчитать</button><output aria-live="polite"></output>
-  </form></section>`;
+    ${extra}${['math','practice'].includes(tab) ? '' : projectPanel(state,page,tab)}`;
 }
 
 export function projectPanel(state, page, tab) {
@@ -253,9 +244,7 @@ export function projectPanel(state, page, tab) {
           ${button('project-edit','',{symbol:'edit',style:'icon-button small',title:'Редактировать запись',data:itemData(item.id)})}</div>
           ${item.tags ? `<p class="project-tags">${item.tags.split(',').map(tag=>`<span class="tag">${escape(tag.trim())}</span>`).join('')}</p>` : ''}
           ${item.note ? `<p class="note-preview">${escape(item.note)}</p>` : ''}${url ? `<a href="${escape(url)}" target="_blank" rel="noopener noreferrer">Открыть ссылку ↗</a>` : ''}
-          <div class="plan-tabs">${page==='knitting'&&tab==='plans' ? button('knit-start','Начать проект',{style:'primary',data:itemData(item.id)})
-            : button('project-check',markLabel,{style:item.done ? 'primary' : 'outline',data:itemData(item.id)})}
-          ${page==='knitting'&&tab==='projects' ? `${button('project-row','−',{style:'outline',title:'Убрать ряд',data:`${itemData(item.id)} data-amount="-1"`})}<span>${item.count} рядов</span>${button('project-row','+',{style:'outline',title:'Добавить ряд',data:`${itemData(item.id)} data-amount="1"`})}` : ''}</div></article>`;
+          <div class="plan-tabs">${button('project-check',markLabel,{style:item.done ? 'primary' : 'outline',data:itemData(item.id)})}</div></article>`;
       }).join('') || '<p class="empty-inline">В этом разделе пока нет записей.</p>'}</div>
     </section>`;
 }

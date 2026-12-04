@@ -1,7 +1,7 @@
 import { icon } from './visuals.js';
 
 export const labels = {
-  study: 'Учёба', creative: 'Творчество', voice: 'Вокал',
+  study: 'Учёба', work: 'Работа', creative: 'Творчество', voice: 'Вокал',
   training: 'Тренировки', home: 'Дом', other: 'Другое'
 };
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({

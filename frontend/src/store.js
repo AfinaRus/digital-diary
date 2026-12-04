@@ -3,7 +3,7 @@ import { galleryAssets, projectSections, safeLink } from './journal-data.js';
 
 const storageKey = 'moy-ritm:v1';
 export const newId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-const categories = ['study', 'creative', 'voice', 'training', 'home', 'other'];
+const categories = ['study', 'work', 'creative', 'voice', 'training', 'home', 'other'];
 const string = value => typeof value === 'string';
 const text = value => string(value) && value.trim().length > 0;
 const date = value => string(value) && /^\d{4}-\d{2}-\d{2}$/.test(value) && dateKey(asDate(value)) === value;
@@ -88,9 +88,12 @@ export function validateData(value) {
   const session = item => focus(item) && text(item.id) && string(item.title);
   const word = item => record(item) && text(item.id) && text(item.word) && text(item.meaning) && string(item.topic) && typeof item.known === 'boolean';
   const writing = item => record(item) && text(item.id) && ['fr','en'].includes(item.lang) && text(item.title) && text(item.note);
+  // Archived projects from the former knitting page are still valid in existing backups.
+  const projectTabs = page => page === 'knitting' ? ['projects','plans','materials','calculator']
+    : Object.hasOwn(projectSections,page) ? projectSections[page].lists.map(([,key])=>key) : [];
   const project = item => record(item) && text(item.id) && text(item.title) && string(item.note) && string(item.link)
     && (!item.link || safeLink(item.link)) && typeof item.done === 'boolean' && nat(item.count)
-    && Object.hasOwn(projectSections,item.page) && projectSections[item.page].lists.some(([,key])=>key===item.tab)
+    && projectTabs(item.page).includes(item.tab)
     && opt(item.image,image) && opt(item.tags,string) && opt(item.asset,key=>galleryAssets.includes(key));
   const book = item => record(item) && text(item.id) && text(item.title) && string(item.author) && string(item.note) && image(item.image)
     && nat(item.pages) && ['reading','want','done','abandoned','recommend'].includes(item.status)
