@@ -14,6 +14,7 @@ import { habitsView, projectView, wordPage } from './journal-views.js';
 import { booksView, growthExtras, healthView, mealLabels, symptoms } from './collections.js';
 import { journalControls } from './journal-controls.js';
 import { practiceShell, warmupQuestions, wordQuestions } from './practice.js';
+import { readLyfta, mergeWorkouts } from './lyfta.js';
 import { diaryStore, newId, validateData } from './store.js';
 import { importCalendar } from './calendar.js';
 import {
@@ -550,6 +551,16 @@ const actions = {
     render();
   },
   'health-inner':target=>{view.healthInner=target.dataset.tab;render();},
+  'lyfta-period':target=>{view.lyftaPeriod=target.dataset.tab;render();},
+  'lyfta-import':()=>editor('Тренировки из Lyfta',
+    '<p class="dialog-description">Попроси в чате JSON с последними тренировками Lyfta для «Мой ритм». Повторные записи обновятся. Данные сохранятся в этом браузере и войдут в резервную копию дневника.</p><label class="field"><span>Файл из чата</span><input name="file" type="file" accept=".json,application/json" required></label>',
+    async values=>{
+      const rows=readLyfta(await values.get('file').text());
+      await change(next=>{next.lyfta=mergeWorkouts(next.lyfta,rows);});
+      say('Статистика Lyfta обновлена');
+    }, {submitText:'Импортировать'}),
+  'lyfta-clear':()=>removeConfirm('Очистить историю Lyfta?', 'Из дневника исчезнут только импортированные тренировки. Записи в Lyfta сохранятся.',
+    ()=>change(next=>{delete next.lyfta;})),
   'local-day':target=>{
     selectDay(target.dataset.day);
     if (target.dataset.cycle) view.healthInner='cycle-day';

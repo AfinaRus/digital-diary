@@ -1,3 +1,4 @@
+import { validWorkouts } from './lyfta.js';
 import { asDate, dateKey } from './dates.js';
 import { galleryAssets, projectSections, safeLink } from './journal-data.js';
 
@@ -112,6 +113,7 @@ export function validateData(value) {
       || !uniqueList(value.ideas, idea) || !uniqueList(value.goals, goal)
       || !record(value.journal) || !Object.entries(value.journal).every(([key, item]) => date(key) && journal(item))
       || (value.vocal !== null && !vocal(value.vocal))
+      || (value.lyfta !== undefined && !validWorkouts(value.lyfta))
       || (value.reward !== undefined && !reward(value.reward)) || !newFields(value)) {
     throw new Error('В файле нет корректных данных дневника.');
   }
